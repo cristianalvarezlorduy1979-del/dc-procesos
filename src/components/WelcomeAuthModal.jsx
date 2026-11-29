@@ -22,6 +22,7 @@ import {
 } from '../services/firebase';
 import { executeRecaptcha } from '../utils/recaptcha';
 import { APP_VERSION } from '../utils/version';
+import { getContractStatusInfo, CORPORATE_PORTAL_URL, MONTHLY_FEE_FORMATTED } from '../utils/contractUtils';
 
 export default function WelcomeAuthModal() {
   // ================= ESTADOS PARA MASTER EMPRESA (ESCRITORIO / WEB) =================
@@ -64,6 +65,18 @@ export default function WelcomeAuthModal() {
       setCheckingCompany(true);
       if (!isSilent) setErrorMessage('');
       const result = await getCompanyAndOperatorsByCode(targetCode);
+
+      // Verificación de suspensión por mora en fecha de corte (> 5 días)
+      if (result.company?.contractEndDate) {
+        const cStatus = getContractStatusInfo(result.company.contractEndDate);
+        if (cStatus.isBlocked) {
+          setErrorMessage(`⛔ Empresa con servicio suspendido por mora en el pago de mensualidad (${MONTHLY_FEE_FORMATTED}). Para reactivarla, gestiona el pago en el portal corporativo.`);
+          setVerifiedCompany(result.company);
+          setCompanyOperators([]);
+          return;
+        }
+      }
+
       setVerifiedCompany(result.company);
       setCompanyOperators(result.operators || []);
       if (result.operators && result.operators.length > 0) {
@@ -100,6 +113,14 @@ export default function WelcomeAuthModal() {
     if (!verifiedCompany) {
       await handleSearchCompany(companyCodeInput);
       return;
+    }
+
+    if (verifiedCompany?.contractEndDate) {
+      const cStatus = getContractStatusInfo(verifiedCompany.contractEndDate);
+      if (cStatus.isBlocked) {
+        setErrorMessage(`⛔ Empresa con servicio suspendido por pago pendiente de mensualidad (${MONTHLY_FEE_FORMATTED}). Gestiona el pago en ${CORPORATE_PORTAL_URL}`);
+        return;
+      }
     }
 
     if (!selectedOperatorId) {

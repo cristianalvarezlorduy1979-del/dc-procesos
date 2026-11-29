@@ -22,8 +22,13 @@ import {
   RotateCcw,
   AlertTriangle
 } from 'lucide-react';
-import { removeCompany } from '../services/firebase';
-import { getContractStatusInfo, formatContractDate } from '../utils/contractUtils';
+import { removeCompany, updateCompany } from '../services/firebase';
+import { 
+  getContractStatusInfo, 
+  formatContractDate, 
+  calculateContractEndDate, 
+  MONTHLY_FEE_FORMATTED 
+} from '../utils/contractUtils';
 
 export default function MasterCompaniesView({ 
   companies, 
@@ -34,6 +39,7 @@ export default function MasterCompaniesView({
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [deletingId, setDeletingId] = useState(null);
+  const [renewingId, setRenewingId] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
   const [visiblePasswords, setVisiblePasswords] = useState({});
 
@@ -43,6 +49,34 @@ export default function MasterCompaniesView({
       ...prev,
       [companyId]: !prev[companyId]
     }));
+  };
+
+  const handleQuickRenewCompany = async (company, e) => {
+    e.stopPropagation();
+    try {
+      setRenewingId(company.id);
+      const today = new Date().toISOString().split('T')[0];
+      const baseDate = (company.contractEndDate && company.contractEndDate >= today) 
+        ? company.contractEndDate 
+        : today;
+      const newEnd = calculateContractEndDate(baseDate);
+      
+      await updateCompany(company.id, {
+        billingModel: 'Mensual',
+        monthlyFee: 250000,
+        contractStartDate: baseDate,
+        contractEndDate: newEnd,
+        plan: 'Cobro Mensual',
+        status: 'Activa'
+      });
+
+      setToastMessage(`¡Contrato de "${company.name}" renovado por 1 mes hasta el ${formatContractDate(newEnd)}!`);
+      setTimeout(() => setToastMessage(''), 3500);
+    } catch (err) {
+      alert('Error renovando el contrato: ' + err.message);
+    } finally {
+      setRenewingId(null);
+    }
   };
 
   const filteredCompanies = companies.filter(company => {
@@ -241,27 +275,44 @@ export default function MasterCompaniesView({
                       {/* 4. Contrato / Vigencia */}
                       <td className="py-3 px-4">
                         <div className="space-y-1">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                               <CreditCard className="w-3 h-3 text-emerald-600" />
-                              <span>{billingLabel}</span>
+                              <span>Mensual ({MONTHLY_FEE_FORMATTED})</span>
                             </span>
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border flex items-center gap-1 ${statusInfo.badgeColor}`}>
                               {statusInfo.isExpired && <AlertTriangle className="w-2.5 h-2.5" />}
                               <span>{statusInfo.label}</span>
                             </span>
                           </div>
-                          <div className="text-[10.5px] text-slate-500 font-mono">
-                            Vence: <strong className={statusInfo.isExpired ? 'text-red-600' : 'text-slate-700'}>{formatContractDate(company.contractEndDate)}</strong>
+                          <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 font-mono">
+                            <span>Corte: <strong className={statusInfo.isBlocked ? 'text-red-600 font-black' : statusInfo.isExpired ? 'text-orange-600' : 'text-slate-700'}>{formatContractDate(company.contractEndDate)}</strong></span>
+                            {/* Botón rápido de renovación para el SuperMaster */}
+                            {(statusInfo.isWarning || statusInfo.isBlocked) && (
+                              <button
+                                type="button"
+                                disabled={renewingId === company.id}
+                                onClick={(e) => handleQuickRenewCompany(company, e)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-bold transition cursor-pointer"
+                                title="Renovar contrato por 1 mes adicional"
+                              >
+                                <RotateCcw className={`w-2.5 h-2.5 ${renewingId === company.id ? 'animate-spin' : ''}`} />
+                                <span>+1 Mes</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       </td>
 
                       {/* 5. Estado */}
                       <td className="py-3 px-4 text-center">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                          <span>{company.status || 'Activa'}</span>
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                          statusInfo.isBlocked 
+                            ? 'bg-red-50 text-red-700 border-red-200' 
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}>
+                          <span className={`w-2 h-2 rounded-full ${statusInfo.isBlocked ? 'bg-red-600' : 'bg-emerald-500 animate-pulse'}`}></span>
+                          <span>{statusInfo.isBlocked ? 'Suspendida' : (company.status || 'Activa')}</span>
                         </span>
                       </td>
 

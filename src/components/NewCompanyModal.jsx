@@ -32,7 +32,9 @@ import {
 import { 
   calculateContractEndDate, 
   getContractStatusInfo,
-  formatContractDate 
+  formatContractDate,
+  MONTHLY_FEE,
+  MONTHLY_FEE_FORMATTED 
 } from '../utils/contractUtils';
 
 export default function NewCompanyModal({ 
@@ -79,18 +81,14 @@ export default function NewCompanyModal({
       setCompanyCode(companyToEdit.code || companyToEdit.companyCode || generateCompanyCode(companyToEdit.name));
       setEmail(companyToEdit.email || '');
       setPhone(companyToEdit.phone || '');
-      const initialModel = companyToEdit.billingModel || 
-        (companyToEdit.plan?.includes('Trimestral') ? 'Trimestral' :
-         companyToEdit.plan?.includes('Semestral') ? 'Semestral' :
-         companyToEdit.plan?.includes('Anual') ? 'Anual' : 'Mensual');
-      setBillingModel(initialModel);
+      setBillingModel('Mensual');
       
       const today = new Date().toISOString().split('T')[0];
       const initialStart = companyToEdit.contractStartDate || companyToEdit.createdAt?.split('T')[0] || today;
       setContractStartDate(initialStart);
       setContractEndDate(
         companyToEdit.contractEndDate || 
-        calculateContractEndDate(initialStart, initialModel)
+        calculateContractEndDate(initialStart)
       );
 
       setStatus(companyToEdit.status || 'Activa');
@@ -121,7 +119,7 @@ export default function NewCompanyModal({
       
       const today = new Date().toISOString().split('T')[0];
       setContractStartDate(today);
-      setContractEndDate(calculateContractEndDate(today, 'Mensual'));
+      setContractEndDate(calculateContractEndDate(today));
 
       setStatus('Activa');
       setMasterPassword('123456');
@@ -142,26 +140,19 @@ export default function NewCompanyModal({
     }
   };
 
-  // Cambiar modelo de cobro y recalcular automáticamente fecha de vencimiento
-  const handleSelectBillingModel = (modelId) => {
-    setBillingModel(modelId);
-    const baseStart = contractStartDate || new Date().toISOString().split('T')[0];
-    setContractEndDate(calculateContractEndDate(baseStart, modelId));
-  };
-
-  // Cambiar fecha de inicio del contrato
+  // Cambiar fecha de inicio del contrato (fecha de corte a 1 mes)
   const handleStartDateChange = (newStart) => {
     setContractStartDate(newStart);
     if (newStart) {
-      setContractEndDate(calculateContractEndDate(newStart, billingModel));
+      setContractEndDate(calculateContractEndDate(newStart));
     }
   };
 
-  // Acción de Renovación Rápida
+  // Acción de Renovación Rápida (+1 Mes de suscripción)
   const handleQuickRenew = () => {
     const today = new Date().toISOString().split('T')[0];
     const baseDate = (contractEndDate && contractEndDate >= today) ? contractEndDate : today;
-    const newEnd = calculateContractEndDate(baseDate, billingModel);
+    const newEnd = calculateContractEndDate(baseDate);
     setContractStartDate(baseDate);
     setContractEndDate(newEnd);
   };
@@ -222,7 +213,7 @@ export default function NewCompanyModal({
       let savedCompanyId = null;
 
       const safeStart = contractStartDate || new Date().toISOString().split('T')[0];
-      const safeEnd = contractEndDate || calculateContractEndDate(safeStart, billingModel);
+      const safeEnd = contractEndDate || calculateContractEndDate(safeStart);
 
       if (isEditing) {
         savedCompanyId = companyToEdit.id;
@@ -237,10 +228,12 @@ export default function NewCompanyModal({
           password: masterPassword,
           initialPassword: masterPassword,
           phone: phone.trim() || '+57 300 000 0000',
-          billingModel,
+          billingModel: 'Mensual',
+          monthlyFee: MONTHLY_FEE,
           contractStartDate: safeStart,
           contractEndDate: safeEnd,
-          plan: `Cobro ${billingModel}`,
+          plan: 'Cobro Mensual',
+          planPrice: MONTHLY_FEE,
           status
         });
       } else {
@@ -255,10 +248,12 @@ export default function NewCompanyModal({
           password: masterPassword,
           initialPassword: masterPassword,
           phone: phone.trim() || '+57 300 000 0000',
-          billingModel,
+          billingModel: 'Mensual',
+          monthlyFee: MONTHLY_FEE,
           contractStartDate: safeStart,
           contractEndDate: safeEnd,
-          plan: `Cobro ${billingModel}`,
+          plan: 'Cobro Mensual',
+          planPrice: MONTHLY_FEE,
           status: 'Activa',
           ordersCount: 0,
           totalInputKg: 0,
@@ -438,37 +433,46 @@ export default function NewCompanyModal({
                 </p>
               </div>
 
-              {/* Modelo de Cobro */}
+              {/* Modelo de Cobro Exclusivo Mensual */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <CreditCard className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Modelo de Cobro del Servicio *</span>
                   </span>
-                  <span className="text-[10px] text-emerald-700 font-normal">Facturación</span>
+                  <span className="text-[10px] text-emerald-800 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    Tarifa Oficial
+                  </span>
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {BILLING_OPTIONS.map((opt) => {
-                    const isSelected = billingModel === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleSelectBillingModel(opt.id)}
-                        className={`p-2 rounded-xl border text-left transition-all ${
-                          isSelected
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/20'
-                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs">{opt.label}</span>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-emerald-600" />}
-                        </div>
-                        <p className="text-[10px] text-slate-500 mt-0.5">{opt.desc}</p>
-                      </button>
-                    );
-                  })}
+                
+                <div className="p-3 bg-gradient-to-r from-emerald-50/80 via-teal-50/60 to-emerald-50/80 rounded-2xl border border-emerald-300 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-sm shadow-xs shrink-0">
+                        $
+                      </div>
+                      <div>
+                        <span className="font-black text-xs text-slate-900 block">
+                          Suscripción Mensual Estándar
+                        </span>
+                        <p className="text-[10.5px] text-slate-600">
+                          Cobro mensual cada 30 días calendario
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[9.5px] uppercase font-bold text-slate-400 block">
+                        Mensualidad
+                      </span>
+                      <span className="text-sm sm:text-base font-black text-emerald-700">
+                        {MONTHLY_FEE_FORMATTED}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-2.5 pt-2 border-t border-emerald-200/80 flex items-center gap-2 text-[10px] text-emerald-900">
+                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Aviso automático faltando 5 días para la fecha de corte y 5 días de gracia antes de suspensión.</span>
+                  </div>
                 </div>
               </div>
 
@@ -478,7 +482,7 @@ export default function NewCompanyModal({
                   <div className="flex items-center gap-1.5">
                     <Calendar className="w-4 h-4 text-emerald-700" />
                     <span className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                      Vigencia del Contrato *
+                      Vigencia del Contrato Mensual *
                     </span>
                   </div>
                   {/* Badge de Estado del Contrato */}
@@ -508,7 +512,7 @@ export default function NewCompanyModal({
 
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Fecha de Terminación *
+                      Fecha de Corte *
                     </label>
                     <input
                       type="date"
@@ -523,16 +527,16 @@ export default function NewCompanyModal({
                 {/* Acciones de Renovación Rápida */}
                 <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 text-[11px]">
                   <span className="text-slate-500 text-[10px]">
-                    Ciclo: <strong className="text-slate-700">{billingModel}</strong>
+                    Ciclo: <strong className="text-slate-700">Mensual ({MONTHLY_FEE_FORMATTED})</strong>
                   </span>
                   <button
                     type="button"
                     onClick={handleQuickRenew}
-                    className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-100/70 hover:bg-emerald-100 px-2 py-1 rounded-lg border border-emerald-300 transition"
-                    title={`Extender un ciclo ${billingModel} a partir de la fecha de vencimiento`}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-100/70 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-300 transition cursor-pointer"
+                    title="Extender 1 mes adicional a partir de la fecha de corte"
                   >
                     <RotateCcw className="w-3 h-3 text-emerald-700" />
-                    <span>Renovar (+1 ciclo {billingModel})</span>
+                    <span>Renovar (+1 Mes)</span>
                   </button>
                 </div>
               </div>

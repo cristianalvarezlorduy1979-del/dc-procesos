@@ -27,6 +27,7 @@ import {
   Boxes
 } from 'lucide-react';
 import { removeProcessOrder } from '../services/firebase';
+import { getContractStatusInfo, MONTHLY_FEE_FORMATTED } from '../utils/contractUtils';
 import InventoryDashboardView from './InventoryDashboardView';
 import OperatorsManagementView from './OperatorsManagementView';
 import ProcessTemplatesView from './ProcessTemplatesView';
@@ -77,6 +78,7 @@ export default function MainDashboardView({
   const monthName = now.toLocaleDateString('es-CO', { month: 'long' });
   const capitalizedMonth = monthName.charAt(0).toUpperCase() + monthName.slice(1);
   const auditPeriodStr = `01 de ${capitalizedMonth} al ${String(now.getDate()).padStart(2, '0')} de ${capitalizedMonth} de ${now.getFullYear()}`;
+  const contractStatus = selectedCompany?.contractEndDate ? getContractStatusInfo(selectedCompany.contractEndDate) : null;
 
   // Datos de la empresa activa
   const companyName = selectedCompany?.name || 'DC Procesos Industriales';
@@ -255,9 +257,14 @@ export default function MainDashboardView({
               <span className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold shadow-2xs">
                 👑 Plan Premium
               </span>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-orange-50 text-orange-800 border border-orange-200 text-xs font-bold shadow-2xs">
-                📄 Cobro Mensual
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-bold shadow-2xs">
+                📄 Cobro Mensual ({MONTHLY_FEE_FORMATTED})
               </span>
+              {contractStatus && (
+                <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-bold shadow-2xs border ${contractStatus.badgeColor}`}>
+                  <span>{contractStatus.label}</span>
+                </span>
+              )}
             </div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-slate-300 text-slate-600 text-xs font-medium shadow-2xs">
               <Clock className="w-3.5 h-3.5 text-blue-500" />

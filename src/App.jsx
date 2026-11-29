@@ -12,6 +12,9 @@ import NewInventoryItemModal from './components/NewInventoryItemModal';
 import NewOperatorModal from './components/NewOperatorModal';
 import NewProcessTemplateModal from './components/NewProcessTemplateModal';
 import NewWasteReportModal from './components/NewWasteReportModal';
+import ContractBillingBanner from './components/ContractBillingBanner';
+import ContractBlockedModal from './components/ContractBlockedModal';
+import { getContractStatusInfo, calculateContractEndDate } from './utils/contractUtils';
 import { 
   listenAuthState, 
   subscribeToOrders, 
@@ -22,7 +25,8 @@ import {
   subscribeProcessTemplates,
   subscribeWasteReports,
   logoutSession, 
-  isFirebaseConfigured 
+  isFirebaseConfigured,
+  updateCompany 
 } from './services/firebase';
 
 export default function App() {
@@ -182,6 +186,47 @@ export default function App() {
     setCurrentView('dashboard');
   };
 
+  // Evaluación del estado del contrato y facturación de la empresa seleccionada
+  const companyStatusInfo = selectedCompany?.contractEndDate
+    ? getContractStatusInfo(selectedCompany.contractEndDate)
+    : null;
+
+  // Renovación rápida por el Super Master desde la vista de bloqueo o dashboard (+1 Mes)
+  const handleSuperMasterRenewCompany = async (comp = selectedCompany) => {
+    const targetComp = comp || selectedCompany;
+    if (!targetComp?.id) return;
+    try {
+      const today = new Date().toISOString().split('T')[0];
+      const baseDate = (targetComp.contractEndDate && targetComp.contractEndDate >= today) 
+        ? targetComp.contractEndDate 
+        : today;
+      const newEnd = calculateContractEndDate(baseDate);
+      
+      await updateCompany(targetComp.id, {
+        billingModel: 'Mensual',
+        monthlyFee: 250000,
+        contractStartDate: baseDate,
+        contractEndDate: newEnd,
+        plan: 'Cobro Mensual',
+        status: 'Activa'
+      });
+
+      setSelectedCompany(prev => ({
+        ...prev,
+        billingModel: 'Mensual',
+        monthlyFee: 250000,
+        contractStartDate: baseDate,
+        contractEndDate: newEnd,
+        plan: 'Cobro Mensual',
+        status: 'Activa'
+      }));
+
+      alert(`¡Contrato de "${targetComp.name}" renovado con éxito por 1 mes hasta el ${newEnd}!`);
+    } catch (e) {
+      alert('Error al renovar contrato: ' + (e.message || e));
+    }
+  };
+
   if (!authChecked) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
@@ -196,6 +241,18 @@ export default function App() {
   // Si no hay usuario autenticado, mostrar únicamente la pantalla de bienvenida limpia (sin navbar ni páginas de fondo)
   if (!currentUser) {
     return <WelcomeAuthModal />;
+  }
+
+  // BLOQUEO INELUDIBLE: Si pasaron más de 5 días de la fecha de corte y no es Super Master
+  if (selectedCompany && companyStatusInfo?.isBlocked && !currentUser.isSuperMaster) {
+    return (
+      <ContractBlockedModal
+        company={selectedCompany}
+        statusInfo={companyStatusInfo}
+        currentUser={currentUser}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   // Filtrar órdenes si se seleccionó una empresa específica (o mostrar todas si no hay filtro)
@@ -247,6 +304,45 @@ export default function App() {
           setIsNewCompanyModalOpen(true);
         } : null}
       />
+
+      {/* Aviso Preventivo de Facturación (Faltando 5 días) o Período de Gracia (Días 1 a 5 post-corte) */}
+      {selectedCompany && companyStatusInfo?.isWarning && !companyStatusInfo?.isBlocked && (
+        <ContractBillingBanner
+          statusInfo={companyStatusInfo}
+          company={selectedCompany}
+        />
+      )}
+
+      {/* Banner de Suspensión Especial para el Super Master */}
+      {currentUser?.isSuperMaster && selectedCompany && companyStatusInfo?.isBlocked && currentView !== 'companies' && (
+        <div className="bg-red-600 text-white px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-3 shadow-md z-30">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />
+            <span>
+              <strong>ATENCIÓN ADMINISTRADOR MASTER:</strong> La empresa <strong>{selectedCompany.name}</strong> tiene el servicio suspendido (+5 días tras fecha de corte). Sus usuarios tienen la plataforma bloqueada.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSuperMasterRenewCompany(selectedCompany)}
+              className="px-3 py-1 bg-white hover:bg-red-50 text-red-700 rounded-lg font-black text-xs transition shadow-xs cursor-pointer"
+            >
+              🔓 Reactivar / Renovar Empresa (+1 Mes)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCompanyToEdit(selectedCompany);
+                setIsNewCompanyModalOpen(true);
+              }}
+              className="px-2.5 py-1 bg-red-700 hover:bg-red-800 text-white rounded-lg font-bold text-xs transition"
+            >
+              ✏️ Editar
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Banner de Empresa Seleccionada para el Master */}
       {currentUser?.isMaster && selectedCompany && currentView !== 'companies' && (
