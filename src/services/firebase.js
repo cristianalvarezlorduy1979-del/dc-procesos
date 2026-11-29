@@ -871,6 +871,29 @@ export const listenAuthState = (callback) => {
     };
   };
 
+  // 0. SSO: Detección de pase directo desde el Portal Central (vía Cookie Compartida)
+  try {
+    let ticketRaw = null;
+    const cookieMatch = document.cookie.match(/(?:^|;\s*)dc_sso_ticket=([^;]+)/);
+    if (cookieMatch && cookieMatch[1]) {
+      ticketRaw = cookieMatch[1];
+      const rootDomain = window.location.hostname.includes('dcasesoriaslatam.com') ? '; domain=.dcasesoriaslatam.com' : '';
+      document.cookie = `dc_sso_ticket=; path=/${rootDomain}; max-age=0;`;
+    }
+
+    if (ticketRaw) {
+      const jsonStr = decodeURIComponent(escape(atob(decodeURIComponent(ticketRaw))));
+      const ssoData = JSON.parse(jsonStr);
+      if (ssoData && ssoData.u && ssoData.p && (Date.now() - ssoData.t < 300000)) {
+        loginWithEmailPassword(ssoData.u, ssoData.p).catch(err => {
+          console.warn('Aviso SSO en DC Procesos:', err);
+        });
+      }
+    }
+  } catch (eSSO) {
+    console.warn('Aviso SSO en DC Procesos:', eSSO);
+  }
+
   // 1. Escuchar SIEMPRE eventos de cambio de sesión (usado por operarios de celular y logins locales)
   const handleAuthChanged = (e) => {
     const updated = formatUser(e.detail);
