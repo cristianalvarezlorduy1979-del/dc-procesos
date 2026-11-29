@@ -173,6 +173,7 @@ export default function App() {
   const handleLogout = async () => {
     setSelectedCompany(null);
     await logoutSession();
+    window.location.href = 'https://dcasesoriaslatam.com';
   };
 
   // Al seleccionar una empresa en la Zona Master
